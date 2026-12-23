@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PH vs Fred: em defesa da Luara</title>
+<meta name="claude:search" content="Jogo de luta 2D em desenho cômico em que PH enfrenta Fred em cinco fases para proteger Luara. Tem três níveis de dificuldade, barra de ouro e chifre de bode como golpes especiais, teclado e botões de toque.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#fff3d6;--fg:#2b1710;--b:#ffc21a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1d1220;--fg:#ffeec2;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#1d1220;--fg:#ffeec2;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;text-align:center}
+main{max-width:800px;margin:auto;padding:8px}
+h1{font:900 clamp(24px,6vw,40px) Impact,"Arial Black",sans-serif;margin:6px}
+#palco{position:relative;border:4px solid var(--fg);aspect-ratio:2/1}canvas{position:absolute;inset:0;width:100%;height:100%}
+button{font:700 16px system-ui;background:var(--b);color:#2b1710;border:3px solid var(--fg);border-radius:8px;padding:10px 14px;margin:4px;touch-action:none;user-select:none}
+#ctl{display:flex;justify-content:space-between;align-items:center;margin-top:8px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#ctl button{width:68px;height:68px;border-radius:50%;margin:3px;padding:0;font-size:14px;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#ctl button:active{transform:scale(.9);filter:brightness(.8)}
+#ctl [data-k=a],#ctl [data-k=d]{font-size:28px;width:74px;height:74px}
+#acoes{display:grid;grid-template-columns:auto auto}
+#ctl .pronto{background:#fff;box-shadow:0 0 16px 6px #ffc21a}
+@media (orientation:landscape) and (pointer:coarse){h1,main>p{display:none}#palco{max-width:calc((100vh - 170px)*2);margin:auto}#acoes{grid-template-columns:repeat(4,auto)}}
+body{background:#1d2340;color:#fff8e8}#palco{border:0;border-radius:14px;overflow:hidden}button{background:#ffc62e;color:#1d2340;border:0;border-radius:16px}
+</style>
+</head>
+<body>
+<main>
+<h1>PH vs Fred</h1>
+<div id="menu"><p>Fred quer roubar a Luara! Vença as 5 fases com o PH.</p>
+<button data-n="0">Fácil</button><button data-n="1">Médio</button><button data-n="2">Difícil</button></div>
+<div id="palco"><canvas id="c" width="800" height="400"></canvas></div>
+<div id="ctl" oncontextmenu="return false">
+<div><button data-k="a" aria-label="Esquerda">◀</button><button data-k="d" aria-label="Direita">▶</button></div>
+<div id="acoes"><button data-k="s">Defesa</button><button data-k="w">Pulo</button><button data-k="k">Ouro</button><button data-k="j">Soco</button></div>
+</div>
+<p>Teclado: A/D andar, W pular, J soco, S defender, K barra de ouro (quando a energia encher).</p>
+</main>
+<script>
+const x=document.getElementById('c').getContext('2d'),menu=document.getElementById('menu');
+const fases=[['Indaituba','#8fd3ff','#6a9a4a'],['Petrolina','#ffb65c','#c9853f'],['Mapa de garimpo','#e8d29a','#8a5a2b'],['Pacajá','#a9e0c0','#2f6b3a'],['Breves','#9ab8e8','#7a5236']];
+// reação (quadros), chance de atacar, chance de defender, dano do Fred
+const niveis=[[40,.35,.15,6],[25,.55,.3,8],[15,.7,.45,10]];
+const K={};let p,f,tiros,fase=0,n=1,estado='menu',t=0,msg='';
+const novo=(px,dir)=>({x:px,y:0,vy:0,hp:100,en:30,dir,atk:0,def:false,cd:0,vx:0,hit:0});
+function iniciar(){p=novo(150,1);f=novo(650,-1);tiros=[];t=0;for(const k in K)K[k]=false;estado='intro';msg=`Fase ${fase+1}: ${fases[fase][0]}`;setTimeout(()=>estado='luta',1500)}
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{n=+b.dataset.n;fase=0;menu.hidden=true;b.blur();iniciar()});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if('adwsjk'.includes(k)){K[k]=true;e.preventDefault()}});
+addEventListener('keyup',e=>K[e.key.toLowerCase()]=false);
+document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=()=>K[b.dataset.k]=true;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>K[b.dataset.k]=false});
+
+function dano(a,v,d){if(v.def){d*=.2}v.hp=Math.max(0,v.hp-d);v.hit=10;a.en=Math.min(100,a.en+12);v.en=Math.min(100,v.en+6);v.x+=a.x<v.x?18:-18}
+function soco(a){if(a.cd>0||a.def)return;a.atk=14;a.cd=28}
+function especial(a){if(a.en<100||a.cd>0)return;a.en=0;a.cd=40;tiros.push({x:a.x+a.dir*40,dir:a.dir,dono:a})}
+
+function ia(){const [reac,agr,defe,]=niveis[n],dist=Math.abs(f.x-p.x);
+ if(t%reac==0){f.vx=0;f.def=false;const r=Math.random();
+  const vindo=tiros.some(s=>s.dono==p&&Math.abs(s.x-f.x)<250);
+  if(vindo){if(r<defe+.2&&f.y==0)f.vy=15;else if(r<.7)f.def=true}
+  else if(f.en>=100&&r<agr)especial(f);
+  else if(dist>90)f.vx=r<.85?f.dir*(3+n*.5):0;
+  else if(p.atk&&r<defe)f.def=true;
+  else if(r<agr)soco(f);
+  else if(r>.85)f.vx=-f.dir*3}
+ if(dist<=90&&f.vx*f.dir>0)f.vx=0}
+
+function mover(a,o){a.dir=o.x>a.x?1:-1;if(!a.def)a.x+=a.vx;a.x=Math.max(40,Math.min(760,a.x));
+ a.y+=a.vy;if(a.y>0)a.vy-=.8;if(a.y<=0){a.y=0;a.vy=0}
+ if(a.atk>0){a.atk--;if(a.atk==7&&Math.abs(a.x-o.x)<100&&o.y<60&&a.y<60)dano(a,o,a==p?8:niveis[n][3])}
+ if(a.cd>0)a.cd--;if(a.hit>0)a.hit--;a.en=Math.min(100,a.en+.08)}
+
+function passo(){if(estado!='luta')return;t++;
+ p.def=!!K.s&&p.y==0;p.vx=K.a?-5:K.d?5:0;
+ if(K.w&&p.y==0)p.vy=15;if(K.j)soco(p);if(K.k)especial(p);
+ ia();mover(p,f);mover(f,p);
+ for(const s of tiros){s.x+=s.dir*9;const v=s.dono==p?f:p;if(Math.abs(s.x-v.x)<35&&v.y<70){dano(s.dono,v,s.dono==p?22:niveis[n][3]*2.2);s.dono.en=0;s.fim=true}}
+ tiros=tiros.filter(s=>!s.fim&&s.x>-60&&s.x<860);
+ if(p.hp<=0||f.hp<=0){estado='fim';
+  if(p.hp<=0){msg='Fred venceu esta. Tente de novo!';setTimeout(iniciar,2500)}
+  else if(fase<4){msg='PH venceu!';fase++;setTimeout(iniciar,2000)}
+  else{msg='PH campeão! Luara protegida, Fred saiu berrando. Béé!';setTimeout(()=>{estado='menu';menu.hidden=false},4000)}}}
+
+function cx(c,a,b,w,h,q=10){x.fillStyle=c;x.beginPath();const m=Math.min(q,w/2,h/2);x.moveTo(a+m,b);x.arcTo(a+w,b,a+w,b+h,m);x.arcTo(a+w,b+h,a,b+h,m);x.arcTo(a,b+h,a,b,m);x.arcTo(a,b,a+w,b,m);x.fill()}
+function el(c,a,b,rx,ry=rx,i=0,f=7){x.fillStyle=c;x.beginPath();x.ellipse(a,b,rx,ry,0,i,f);x.fill()}
+function linha(c,w,...v){x.strokeStyle=c;x.lineWidth=w;x.lineCap=x.lineJoin='round';x.beginPath();x.moveTo(v[0],v[1]);for(let i=2;i<v.length;i+=2)x.lineTo(v[i],v[i+1]);x.stroke()}
+function r(c,a,b,w,h){x.fillStyle=c;x.fillRect(a,b,w,h)}
+function txt(s,a,b,z=20){x.font=`900 ${z}px system-ui,sans-serif`;x.textAlign='center';x.lineJoin='round';x.lineWidth=5;x.strokeStyle='#1d2340';x.strokeText(s,a,b);x.fillStyle='#fff8e8';x.fillText(s,a,b)}
+function cenario(){const [nome,ceu,chao]=fases[fase];r(ceu,0,0,800,330);el('#fff6c9',690,120,32);
+ for(let i=0;i<5;i++){const a=30+i*170;
+  if(fase==0){cx(i%2?'#e5573a':'#f3b23c',a,210,110,125);linha('#8c3b2a',16,a,210,a+55,170,a+110,210);cx('#7a3b2a',a+42,275,28,60,6);cx('#fff8e8',a+12,235,26,24,4)}
+  if(fase==1){linha('#3f8a55',22,a+50,330,a+50,220);linha('#3f8a55',13,a+50,285,a+20,285,a+20,250);linha('#3f8a55',13,a+50,265,a+82,265,a+82,232)}
+  if(fase==2){el(i%2?'#b98247':'#a56f3b',a+55,330,90,60+i%3*20,Math.PI,2*Math.PI);el('#ffc62e',a+120,324,9,7)}
+  if(fase>=3){cx('#7a5236',a+40,220,20,115,6);el('#2f7a48',a+50,210,55,45);el('#3b9058',a+80,235,35,30)}}
+ r(chao,0,330,800,70);for(let i=0;i<20;i++)r('#ffffff22',i*40+(i%2?0:0),i%2?330:365,40,35);
+ if(fase==4){r('#3d86c6',0,300,800,30);for(let i=0;i<8;i++)linha('#bfe3ff',3,i*105+20,315,i*105+50,315)}
+ cx('#1d2340',300,364,200,30,15);txt(nome,400,386,18)}
+function lutador(a,fred){const X=a.x,Y=330-a.y,d=a.dir,pele=a.hit?'#fff':fred?'#c68a62':'#9a5d3c',roupa=fred?'#e5573a':'#2f7de1',
+ passo=a.vx&&!a.y&&estado=='luta'?Math.sin(t*.3)*12:0;
+ el('#0003',X,332,45,8);
+ for(const k of[-1,1]){const pe=X+k*17+k*passo;linha('#33406b',19,X+k*12,Y-52,pe,Y-12);cx('#1d2340',pe-15+d*5,Y-14,30,15,8);r('#fff',pe-12+d*5,Y-4,24,4)}
+ linha(pele,15,X-d*20,Y-96,X-d*38,Y-70,X-d*(a.def?-18:22),Y-(a.def?112:62));
+ cx(roupa,X-27,Y-112,54,66,18);
+ el(pele,X,Y-138,31,33);el('#24140f',X,Y-148,33,26,Math.PI,2*Math.PI);
+ if(fred){cx('#24140f',X-16+d*7,Y-126,32,8,4)}else{cx('#ffc62e',X-33,Y-164,66,12,6)}
+ for(const k of[-1,1]){const o=X+d*7+k*11;el('#fff',o,Y-141,8,7);el('#1d2340',o+d*3,Y-141,4);linha('#24140f',4,o-7,Y-153+(k*d<0?-3:2),o+7,Y-153+(k*d<0?2:-3))}
+ linha('#4a1f14',3,X+d*2,Y-117,X+d*9,Y-114,X+d*16,Y-118);
+ const mx=X+d*(a.atk?82:a.def?28:44),my=Y-(a.def?118:a.atk?96:74);
+ linha(pele,16,X+d*20,Y-96,X+d*(a.atk?52:40),Y-(a.atk?96:70),mx,my);el(pele,mx,my,a.atk?14:11);
+ linha(roupa,21,X+d*20,Y-98,X+d*30,Y-86);
+ if(a.def){linha('#bfe9ff',7,X+d*55,Y-140,X+d*68,Y-85,X+d*55,Y-30)}
+ txt(fred?'FRED':'PH',X,Y-188,17)}
+function barra(a,px,nome){cx('#1d2340',px,10,300,54,14);cx('#343d66',px+12,35,276,12,6);if(a.hp>0)cx(a==p?'#ffc62e':'#e5573a',px+12,35,a.hp*2.76,12,6);cx('#343d66',px+12,52,276,6,3);if(a.en>2)cx('#7fe0d0',px+12,52,a.en*2.76,6,3);txt(nome,px+40,29,17)}
+function desenhar(){cenario();document.querySelector('[data-k=k]').classList.toggle('pronto',p.en>=100);
+ if(estado=='menu'){txt('Escolha o nível acima',400,190,36);return}
+ cx('#8e4bb8',42,268,36,58,14);el('#9a5d3c',60,250,19);el('#24140f',60,245,22,17,Math.PI,2*Math.PI);el('#1d2340',53,252,2);el('#1d2340',67,252,2);txt('Luara 💛',60,215,16);
+ lutador(p,false);lutador(f,true);
+ for(const s of tiros){if(s.dono==p){cx('#ffc62e',s.x-30,236,60,26,6);cx('#ffe58a',s.x-22,240,44,7,3);txt('OURO',s.x,259,13)}
+  else{for(const k of[-1,1])linha('#f3e6c4',12,s.x+k*10,262,s.x+k*34,245,s.x+k*38,222,s.x+k*22,214);el('#7a5236',s.x,265,18);txt('BÉÉ!',s.x,305,18)}}
+ barra(p,10,'PH');barra(f,490,'FRED');
+ if(p.en>=100)txt('Ouro pronto!',160,86,17);if(f.en>=100)txt('Chifre supremo!',640,86,17);
+ if(estado!='luta')txt(msg,400,130,msg.length>30?22:40)}
+p=novo(150,1);f=novo(650,-1);tiros=[];
+let ant=0,ac=0;
+function loop(ms){ac+=Math.min(100,ms-ant);ant=ms;while(ac>=16.6){passo();ac-=16.6}desenhar();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
